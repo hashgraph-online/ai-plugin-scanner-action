@@ -70,3 +70,58 @@ jobs:
                 ;;
             esac
           fi
+
+  consumer-sarif:
+    name: Published Action uploads SARIF
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out consumer repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Create standalone skill fixture
+        shell: bash
+        run: |
+          mkdir -p scan-fixture/format-forecast
+          cat > scan-fixture/format-forecast/SKILL.md <<'EOF'
+          ---
+          name: format-forecast
+          description: Format a supplied forecast as a short summary.
+          ---
+
+          Put the date first. Preserve the supplied temperatures and units.
+          EOF
+
+      - name: Run the published scanner with GitHub Code Scanning
+        id: consumer
+        uses: hashgraph-online/ai-plugin-scanner-action@66a786b6ae4d10838e8e019102e2313e59909e28 # v1.2.824
+        with:
+          mode: scan
+          plugin_dir: scan-fixture/format-forecast
+          format: sarif
+          output: scanner-consumer.sarif
+          fail_on_severity: high
+          upload_sarif: true
+          sarif_category: scanner-consumer-smoke
+          pr_comment: off
+
+      - name: Verify the published scanner's report
+        shell: bash
+        env:
+          SCAN_EXIT_CODE: ${{ steps.consumer.outputs.action_exit_code }}
+          REPORT_PATH: ${{ steps.consumer.outputs.report_path }}
+        run: |
+          test "$SCAN_EXIT_CODE" = 0
+          test "$REPORT_PATH" = scanner-consumer.sarif
+          jq -e '
+            .version == "2.1.0" and
+            (.runs | length == 1) and
+            .runs[0].tool.driver.name == "plugin-scanner" and
+            .runs[0].tool.driver.version == "3.62.0" and
+            (.runs[0].results | type == "array")
+          ' scanner-consumer.sarif
