@@ -96,6 +96,7 @@ jobs:
 
           Put the date first. Preserve the supplied temperatures and units.
           EOF
+          cp LICENSE SECURITY.md scan-fixture/format-forecast/
 
       - name: Run the published scanner with GitHub Code Scanning
         id: consumer
@@ -123,5 +124,5 @@ jobs:
             (.runs | length == 1) and
             .runs[0].tool.driver.name == "plugin-scanner" and
             .runs[0].tool.driver.version == "3.62.0" and
-            (.runs[0].results | type == "array")
+            .runs[0].results == []
           ' scanner-consumer.sarif
