@@ -28,7 +28,7 @@ Public plugin repositories can be listed in the [HOL Plugins marketplace](https:
 
 ```yaml
 - name: Scan AI Plugin Repository
-  uses: hashgraph-online/ai-plugin-scanner-action@v1.2.825
+  uses: hashgraph-online/ai-plugin-scanner-action@v1.2.826
   with:
     plugin_dir: "./my-plugin"
     min_score: 70
@@ -119,7 +119,8 @@ Mode notes:
 - `scan` and `lint` respect `profile`, `config`, and `baseline`.
 - `verify` respects `online` and writes a human-readable report for `format: text`.
 - `submit` writes the plugin-quality artifact to `output` when provided, otherwise `plugin-quality.json`. `registry_payload_output` remains dedicated to the separate HOL registry payload.
-- `online`, `submission_enabled`, and `upload_sarif` are the only common paths that intentionally reach beyond the runner after the scanner package itself has been installed. With `online: false` (the default), env-configured external analyzer credentials are removed from the scan environment, so runner- or organization-level `MCP_SCANNER_API_KEY` / `MCP_SCANNER_LLM_API_KEY` secrets cannot send repository content to external analyzers.
+- During installation with `install_source: pypi`, `scan`, `lint`, and `submit` may download the matching native runtime from GitHub Releases if it is missing. The Action verifies the download against the pinned wheel's manifest and continues with the pure wheel if setup is unavailable. This request downloads software; it does not send repository content. It is independent of `online` and `report_to_hol`, and is skipped when `PIP_NO_INDEX` or `UV_OFFLINE` is enabled. The `local` install path and `verify` mode do not use this setup.
+- With `online: false` (the default), env-configured external analyzer credentials are removed from the scan environment, so runner- or organization-level `MCP_SCANNER_API_KEY` / `MCP_SCANNER_LLM_API_KEY` secrets cannot send repository content to external analyzers. Opt-in CI reporting, submission, and SARIF upload are separate from installation and use their own settings.
 - `pr_comment_status` currently defaults to `skipped` in this Marketplace wrapper path.
 - The action does not read a token on its own, so it posts no PR comment by default. To enable the comment, pass the workflow token through the step's `env` and grant `pull-requests: write`:
 
@@ -128,7 +129,7 @@ Mode notes:
     contents: read
     pull-requests: write
   steps:
-    - uses: hashgraph-online/ai-plugin-scanner-action@v1.2.825
+    - uses: hashgraph-online/ai-plugin-scanner-action@v1.2.826
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   ```
@@ -146,7 +147,7 @@ behavior.
 ### Basic scan with minimum score gate
 
 ```yaml
-- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.825
+- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.826
   with:
     plugin_dir: "."
     min_score: 70
@@ -164,7 +165,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: hashgraph-online/ai-plugin-scanner-action@v1.2.825
+      - uses: hashgraph-online/ai-plugin-scanner-action@v1.2.826
         with:
           plugin_dir: "."
           mode: scan
@@ -178,7 +179,7 @@ This `plugin_dir: "."` pattern is correct for both single-plugin repositories an
 ### With Cisco skill scanning
 
 ```yaml
-- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.825
+- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.826
   with:
     plugin_dir: "."
     cisco_skill_scan: on
@@ -200,7 +201,7 @@ Use this only inside `hashgraph-online/hol-guard`, where the action can install 
 ### Export registry payload for ecosystem automation
 
 ```yaml
-- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.825
+- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.826
   id: scan
   with:
     plugin_dir: "."
@@ -233,7 +234,7 @@ jobs:
 
       - name: Scan plugin and submit if eligible
         id: scan
-        uses: hashgraph-online/ai-plugin-scanner-action@v1.2.825
+        uses: hashgraph-online/ai-plugin-scanner-action@v1.2.826
         with:
           plugin_dir: "."
           min_score: 80
@@ -252,7 +253,7 @@ Use a fine-grained token with `issues:write` on `hashgraph-online/awesome-codex-
 ### Markdown report as PR comment
 
 ```yaml
-- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.825
+- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.826
   id: scan
   with:
     plugin_dir: "."
@@ -298,7 +299,7 @@ Direct edits in published action repositories should stay limited to Marketplace
 Set `mode` to one of `scan`, `lint`, `verify`, or `submit`.
 
 ```yaml
-- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.825
+- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.826
   with:
     mode: verify
     plugin_dir: "."
