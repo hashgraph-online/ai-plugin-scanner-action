@@ -28,7 +28,7 @@ Public plugin repositories can be listed in the [HOL Plugins marketplace](https:
 
 ```yaml
 - name: Scan AI Plugin Repository
-  uses: hashgraph-online/ai-plugin-scanner-action@v1.2.828
+  uses: hashgraph-online/ai-plugin-scanner-action@v1.2.829
   with:
     plugin_dir: "./my-plugin"
     min_score: 70
@@ -129,7 +129,7 @@ Mode notes:
     contents: read
     pull-requests: write
   steps:
-    - uses: hashgraph-online/ai-plugin-scanner-action@v1.2.828
+    - uses: hashgraph-online/ai-plugin-scanner-action@v1.2.829
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   ```
@@ -147,7 +147,7 @@ behavior.
 ### Basic scan with minimum score gate
 
 ```yaml
-- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.828
+- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.829
   with:
     plugin_dir: "."
     min_score: 70
@@ -165,7 +165,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: hashgraph-online/ai-plugin-scanner-action@v1.2.828
+      - uses: hashgraph-online/ai-plugin-scanner-action@v1.2.829
         with:
           plugin_dir: "."
           mode: scan
@@ -179,7 +179,7 @@ This `plugin_dir: "."` pattern is correct for both single-plugin repositories an
 ### With Cisco skill scanning
 
 ```yaml
-- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.828
+- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.829
   with:
     plugin_dir: "."
     cisco_skill_scan: on
@@ -201,7 +201,7 @@ Use this only inside `hashgraph-online/hol-guard`, where the action can install 
 ### Export registry payload for ecosystem automation
 
 ```yaml
-- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.828
+- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.829
   id: scan
   with:
     plugin_dir: "."
@@ -217,6 +217,17 @@ Use this only inside `hashgraph-online/hol-guard`, where the action can install 
 ```
 
 The registry payload mirrors the submission metadata used by HOL ecosystem automation, so the same scan can feed trust scoring, registry ingestion, badges, or awesome-list processing without reparsing the terminal output.
+
+Treat submission fields as public. Use a short display name and a single line
+of plain text for the description. The scanner skips structured values, local
+paths and recognizable credential patterns. Check the exported JSON before
+publishing, since free text can still contain private information.
+
+Use a public HTTPS repository link without credentials, query parameters,
+fragments or encoded paths. If the supplied link fails validation, the payload
+keeps the score and leaves `pluginUrl` empty. Set `submission_plugin_url` to
+the public link before opening an issue. The scanner never substitutes a
+different destination for a rejected link.
 
 ### Score 80+ and auto-file an awesome-list submission issue
 
@@ -234,7 +245,7 @@ jobs:
 
       - name: Scan plugin and submit if eligible
         id: scan
-        uses: hashgraph-online/ai-plugin-scanner-action@v1.2.828
+        uses: hashgraph-online/ai-plugin-scanner-action@v1.2.829
         with:
           plugin_dir: "."
           min_score: 80
@@ -253,7 +264,7 @@ Use a fine-grained token with `issues:write` on `hashgraph-online/awesome-codex-
 ### Markdown report as PR comment
 
 ```yaml
-- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.828
+- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.829
   id: scan
   with:
     plugin_dir: "."
@@ -299,7 +310,7 @@ Direct edits in published action repositories should stay limited to Marketplace
 Set `mode` to one of `scan`, `lint`, `verify`, or `submit`.
 
 ```yaml
-- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.828
+- uses: hashgraph-online/ai-plugin-scanner-action@v1.2.829
   with:
     mode: verify
     plugin_dir: "."
