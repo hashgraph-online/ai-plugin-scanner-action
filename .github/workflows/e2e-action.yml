@@ -10,27 +10,35 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
-  security-events: write
 
 jobs:
   e2e:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      # Only explicitly named, same-repository smoke PRs opt into a comment.
+      EXPECT_COMMENT: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'feat/test-published-action-') }}
     steps:
       - name: Checkout action repository
         uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
 
       - name: Checkout scanner fixtures
         uses: actions/checkout@v7
         with:
           repository: hashgraph-online/ai-plugin-scanner
           path: scanner-repo
+          persist-credentials: false
 
       - name: Run action in scan mode (real runner)
         id: scan
         uses: ./
+        env:
+          GITHUB_TOKEN: ${{ env.EXPECT_COMMENT == 'true' && github.token || '' }}
         with:
           mode: scan
           plugin_dir: scanner-repo/tests/fixtures/good-plugin
@@ -44,29 +52,85 @@ jobs:
 
       - name: Validate action outputs
         shell: bash
+        env:
+          SCORE: ${{ steps.scan.outputs.score }}
+          GRADE: ${{ steps.scan.outputs.grade }}
+          GRADE_LABEL: ${{ steps.scan.outputs.grade_label }}
+          MAX_SEVERITY: ${{ steps.scan.outputs.max_severity }}
+          FINDINGS_TOTAL: ${{ steps.scan.outputs.findings_total }}
+          SCAN_EXIT_CODE: ${{ steps.scan.outputs.action_exit_code }}
+          COMMENT_STATUS: ${{ steps.scan.outputs.pr_comment_status }}
+          COMMENT_URL: ${{ steps.scan.outputs.pr_comment_url }}
         run: |
           test -f scanner-report.json
-          test -n "${{ steps.scan.outputs.score }}"
-          test -n "${{ steps.scan.outputs.grade }}"
-          test -n "${{ steps.scan.outputs.grade_label }}"
-          test -n "${{ steps.scan.outputs.max_severity }}"
-          test -n "${{ steps.scan.outputs.findings_total }}"
-          test -n "${{ steps.scan.outputs.action_exit_code }}"
+          test -n "$SCORE"
+          test -n "$GRADE"
+          test -n "$GRADE_LABEL"
+          test -n "$MAX_SEVERITY"
+          test -n "$FINDINGS_TOTAL"
+          test "$SCAN_EXIT_CODE" = 0
 
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            case "${{ steps.scan.outputs.pr_comment_status }}" in
-              created|updated|unchanged|skipped) ;;
-              *)
-                echo "Unexpected pr_comment_status: ${{ steps.scan.outputs.pr_comment_status }}" >&2
-                exit 1
-                ;;
-            esac
-          else
-            case "${{ steps.scan.outputs.pr_comment_status }}" in
-              skipped|disabled) ;;
-              *)
-                echo "Unexpected non-PR pr_comment_status: ${{ steps.scan.outputs.pr_comment_status }}" >&2
-                exit 1
-                ;;
-            esac
-          fi
+          case "$EXPECT_COMMENT:$COMMENT_STATUS" in
+            true:created|true:updated|true:unchanged) test -n "$COMMENT_URL" ;;
+            false:skipped|false:disabled) ;;
+            *)
+              echo "Unexpected comment result: expected=$EXPECT_COMMENT status=$COMMENT_STATUS" >&2
+              exit 1
+              ;;
+          esac
+
+  consumer-sarif:
+    name: Published Action uploads SARIF
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out consumer repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Create standalone skill fixture
+        shell: bash
+        run: |
+          mkdir -p scan-fixture/format-forecast
+          cat > scan-fixture/format-forecast/SKILL.md <<'EOF'
+          ---
+          name: format-forecast
+          description: Format a supplied forecast as a short summary.
+          ---
+
+          Put the date first. Preserve the supplied temperatures and units.
+          EOF
+          cp LICENSE SECURITY.md scan-fixture/format-forecast/
+
+      - name: Run the published scanner with GitHub Code Scanning
+        id: consumer
+        uses: hashgraph-online/ai-plugin-scanner-action@66a786b6ae4d10838e8e019102e2313e59909e28 # v1.2.824
+        with:
+          mode: scan
+          plugin_dir: scan-fixture/format-forecast
+          format: sarif
+          output: scanner-consumer.sarif
+          fail_on_severity: high
+          upload_sarif: true
+          sarif_category: scanner-consumer-smoke
+          pr_comment: off
+
+      - name: Verify the published scanner's report
+        shell: bash
+        env:
+          SCAN_EXIT_CODE: ${{ steps.consumer.outputs.action_exit_code }}
+          REPORT_PATH: ${{ steps.consumer.outputs.report_path }}
+        run: |
+          test "$SCAN_EXIT_CODE" = 0
+          test "$REPORT_PATH" = scanner-consumer.sarif
+          jq -e '
+            .version == "2.1.0" and
+            (.runs | length == 1) and
+            .runs[0].tool.driver.name == "plugin-scanner" and
+            .runs[0].tool.driver.version == "3.62.0" and
+            .runs[0].results == []
+          ' scanner-consumer.sarif
