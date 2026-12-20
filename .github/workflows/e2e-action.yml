@@ -79,6 +79,63 @@ jobs:
               ;;
           esac
 
+  rescan:
+    name: Verify the bundled scanner detects a fix
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Create a plugin without a description
+        run: |
+          mkdir -p forecast/.codex-plugin
+          echo '{"name":"forecast","version":"1.0.0"}' > forecast/.codex-plugin/plugin.json
+          cp LICENSE SECURITY.md forecast/
+
+      - name: Scan the incomplete manifest
+        uses: ./
+        with:
+          plugin_dir: forecast
+          format: sarif
+          output: before.sarif
+          min_score: 0
+          fail_on_severity: none
+          pr_comment: off
+
+      - name: Restore the description
+        run: |
+          manifest=forecast/.codex-plugin/plugin.json
+          jq '.description = "Format a supplied forecast as a short summary."' "$manifest" > fixed.json
+          mv fixed.json "$manifest"
+
+      - name: Rescan the same plugin
+        uses: ./
+        with:
+          plugin_dir: forecast
+          format: sarif
+          output: after.sarif
+          min_score: 0
+          fail_on_severity: none
+          pr_comment: off
+
+      - name: Check the scanner version and finding before and after repair
+        run: |
+          jq -se --arg version "$(cat scanner-version.txt)" '
+            def rules: [.runs[0].results[].ruleId] | sort;
+            "PLUGIN_JSON_MISSING_DESCRIPTION" as $rule |
+            length == 2 and all(.[];
+              .version == "2.1.0" and (.runs | length == 1) and
+              .runs[0].tool.driver.name == "plugin-scanner" and
+              .runs[0].tool.driver.version == $version and
+              (.runs[0].results | type == "array")) and
+            (.[0] | rules | index($rule) != null) and
+            (.[1] | rules | index($rule) == null) and
+            ((.[0] | rules) - [$rule] == (.[1] | rules))
+          ' before.sarif after.sarif
+
   consumer-sarif:
     name: Published Action uploads SARIF
     if: github.event_name != 'pull_request'
@@ -100,6 +157,7 @@ jobs:
           ---
           name: format-forecast
           description: Format a supplied forecast as a short summary.
+          license: Apache-2.0
           ---
 
           Put the date first. Preserve the supplied temperatures and units.
@@ -134,3 +192,24 @@ jobs:
             .runs[0].tool.driver.version == "3.62.0" and
             .runs[0].results == []
           ' scanner-consumer.sarif
+
+      - name: Upload the same clean skill with the current release bundle
+        if: github.ref == 'refs/heads/main'
+        uses: ./
+        with:
+          plugin_dir: scan-fixture/format-forecast
+          format: sarif
+          output: scanner-current.sarif
+          upload_sarif: true
+          sarif_category: scanner-current-smoke
+          pr_comment: off
+
+      - name: Verify the current release upload
+        if: github.ref == 'refs/heads/main'
+        run: |
+          jq -e --arg version "$(cat scanner-version.txt)" '
+            .version == "2.1.0" and (.runs | length == 1) and
+            .runs[0].tool.driver.name == "plugin-scanner" and
+            .runs[0].tool.driver.version == $version and
+            .runs[0].results == []
+          ' scanner-current.sarif
